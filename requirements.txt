@@ -1,0 +1,26 @@
+# Secure Chat Application - CPAN 226 Network Programming
+# Python 3.7+ required
+# Standard library modules only - no external dependencies
+
+# Standard Library Modules Used:
+# - socket: TCP/IP socket communication
+# - ssl: SSL/TLS encryption and certificate handling
+# - threading: Multi-client server implementation
+# - logging: Message and event logging
+# - pathlib: File system path handling
+# - subprocess: Certificate generation with OpenSSL
+# - datetime: Message timestamping
+# - os: File system operations
+
+# Installation:
+# This project uses only Python standard library modules.
+# No additional packages need to be installed.
+#
+# Verify Python version:
+#   python --version  (should be 3.7 or higher)
+#
+# External Requirement:
+# - OpenSSL must be installed on the system for certificate generation
+#   Windows: https://slproweb.com/products/Win32OpenSSL.html
+#   macOS: brew install openssl
+#   Linux: sudo apt-get install openssl
