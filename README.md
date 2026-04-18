@@ -9,6 +9,7 @@ A production-ready, multi-threaded secure client-server chat application impleme
 - **Socket Programming** - TCP/IP communication (socket module)
 - **SSL/TLS Encryption** - Secure data transmission (ssl module)
 - **OpenSSL** - Certificate generation and management
+- **cryptography** - Python-based certificate generation fallback
 - **Python Threading** - Multi-client server architecture
 - **Logging** - Message and event tracking with timestamps
 
@@ -78,10 +79,11 @@ SecureChatApp/
 
 ### Step 1: Verify Dependencies
 ```powershell
-# No external Python packages needed - only standard library
-# Just verify Python version
+# Install Python dependency
+python -m pip install -r requirements.txt
+
+# Verify Python version
 python --version
-openssl version
 ```
 
 ### Step 2: Generate SSL/TLS Certificates
@@ -96,6 +98,9 @@ python generate_certificates.py
 This creates:
 - `certificates/server.crt` - Public certificate
 - `certificates/server.key` - Private key
+
+If OpenSSL is not installed, the script automatically falls back to Python's
+`cryptography` package and generates the same files.
 
 **Output Example:**
 ```
@@ -117,6 +122,9 @@ Certificate Information:
 # Terminal 1: Start server
 python server.py
 ```
+
+If certificate files are missing or invalid, the server generates fresh
+self-signed certificates automatically at startup.
 
 **Server Output:**
 ```
@@ -284,6 +292,36 @@ Edit both `server.py` and `client.py`:
 SERVER_HOST = '192.168.1.100'  # Change to actual IP
 SERVER_PORT = 5000             # Change if needed
 ```
+
+You can also use environment variables instead:
+
+```powershell
+$env:SERVER_HOST="0.0.0.0"
+$env:SERVER_PORT="5000"
+python server.py
+```
+
+### Render Deployment
+
+This repository now includes a `render.yaml` Blueprint for Render.
+
+Important limitation:
+- Render web services expose public traffic over HTTP only.
+- This application uses raw TLS sockets, so the correct Render target is a
+  **private service**, not a public web service.
+- A Render private service is reachable only by other services on the same
+  Render private network.
+
+Deploy on Render:
+1. Push this repository to GitHub.
+2. In Render, create a new Blueprint or Private Service from the repo.
+3. Use the included `render.yaml`.
+4. Render installs `requirements.txt` and starts `python server.py`.
+5. The server auto-generates certificates at runtime and binds to
+   `0.0.0.0:5000`.
+
+If you want this chat server to be reachable publicly from the internet on
+Render, it would need to be refactored to HTTP/WebSocket instead of raw TCP.
 
 ---
 

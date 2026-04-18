@@ -14,29 +14,35 @@ import ssl
 import threading
 import time
 import sys
+import logging
 from pathlib import Path
 from unittest.mock import Mock, patch, MagicMock
+
+from certificate_utils import generate_self_signed_certificate
 
 # ==================== UNIT TESTS ====================
 class TestSSLConfiguration(unittest.TestCase):
     """Test SSL/TLS configuration and certificate handling."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.cert_dir = Path('certificates')
+        cls.cert_dir.mkdir(exist_ok=True)
+        cls.cert_file = cls.cert_dir / 'server.crt'
+        cls.key_file = cls.cert_dir / 'server.key'
+        if not cls.cert_file.exists() or not cls.key_file.exists():
+            generate_self_signed_certificate(cls.cert_file, cls.key_file)
     
     def test_certificate_files_exist(self):
         """Verify certificate files are present."""
-        cert_file = Path('certificates/server.crt')
-        key_file = Path('certificates/server.key')
-        
-        if not cert_file.exists() or not key_file.exists():
-            self.skipTest("Certificates not generated. Run: python generate_certificates.py")
-        
-        self.assertTrue(cert_file.exists(), "Certificate file missing")
-        self.assertTrue(key_file.exists(), "Private key file missing")
+        self.assertTrue(self.cert_file.exists(), "Certificate file missing")
+        self.assertTrue(self.key_file.exists(), "Private key file missing")
     
     def test_ssl_context_creation(self):
         """Test SSL context can be created successfully."""
         try:
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-            context.load_cert_chain('certificates/server.crt', 'certificates/server.key')
+            context.load_cert_chain(str(self.cert_file), str(self.key_file))
             self.assertIsNotNone(context)
         except FileNotFoundError:
             self.skipTest("Certificate files not found")
@@ -46,10 +52,7 @@ class TestSSLConfiguration(unittest.TestCase):
     def test_ssl_version_enforcement(self):
         """Verify weak SSL versions are disabled."""
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        
-        # Check that weak protocols are disabled
-        self.assertTrue(context.options & ssl.OP_NO_TLSv1)
-        self.assertTrue(context.options & ssl.OP_NO_TLSv1_1)
+        self.assertGreaterEqual(context.minimum_version, ssl.TLSVersion.TLSv1_2)
 
 
 class TestServerConfiguration(unittest.TestCase):
@@ -137,14 +140,16 @@ class TestLogging(unittest.TestCase):
     
     def test_log_file_writing(self):
         """Test logging to file."""
-        import logging
-        
         log_file = Path('logs/test.log')
         logger = logging.getLogger('test')
+        logger.setLevel(logging.INFO)
         handler = logging.FileHandler(log_file)
         logger.addHandler(handler)
         
         logger.info("Test message")
+        handler.flush()
+        handler.close()
+        logger.removeHandler(handler)
         logger.handlers.clear()
         
         self.assertTrue(log_file.exists())
@@ -162,7 +167,7 @@ class TestServerClientIntegration(unittest.TestCase):
         cls.key_file = Path('certificates/server.key')
         
         if not cls.cert_file.exists() or not cls.key_file.exists():
-            raise unittest.SkipTest("Certificates not generated")
+            generate_self_signed_certificate(cls.cert_file, cls.key_file)
     
     def test_ssl_handshake_simulation(self):
         """Simulate SSL/TLS handshake (integration test)."""

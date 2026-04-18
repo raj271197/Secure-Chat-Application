@@ -17,12 +17,13 @@ import ssl
 import threading
 import logging
 import sys
+import os
 from pathlib import Path
 
 # ==================== CONFIGURATION ====================
-SERVER_HOST = '127.0.0.1'
-SERVER_PORT = 5000
-CERT_FILE = 'certificates/server.crt'
+SERVER_HOST = os.getenv('SERVER_HOST', '127.0.0.1')
+SERVER_PORT = int(os.getenv('SERVER_PORT', '5000'))
+CERT_FILE = os.getenv('CERT_FILE', 'certificates/server.crt')
 BUFFER_SIZE = 1024
 MESSAGE_ENCODING = 'utf-8'
 
@@ -64,11 +65,17 @@ class SecureChatClient:
         """Create and configure SSL/TLS context for client."""
         try:
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-            context.load_verify_locations(self.certfile)
-            
-            # For self-signed certificates, disable hostname checking
             context.check_hostname = False
             context.verify_mode = ssl.CERT_NONE
+
+            cert_path = Path(self.certfile)
+            if cert_path.exists():
+                context.load_verify_locations(str(cert_path))
+            else:
+                logger.warning(
+                    "Certificate file not found locally; proceeding because certificate "
+                    "verification is disabled for this self-signed demo setup."
+                )
             
             logger.info("SSL/TLS context created successfully")
             return context
@@ -232,12 +239,6 @@ def main():
         username = input("Enter your username: ").strip()
         if not username:
             username = f"User_{socket.gethostname()}"
-        
-        # Verify certificate exists
-        if not Path(CERT_FILE).exists():
-            print(f"\nERROR: Certificate file '{CERT_FILE}' not found!")
-            print("Please run 'generate_certificates.py' first.")
-            return
         
         # Create and start client
         client = SecureChatClient(SERVER_HOST, SERVER_PORT, CERT_FILE, username)

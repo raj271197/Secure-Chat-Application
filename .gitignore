@@ -50,8 +50,9 @@ Thumbs.db
 logs/
 *.log
 
-# Certificates (sensitive - private keys)
-certificates/server.key
+# Certificates (runtime generated)
+certificates/*.crt
+certificates/*.key
 
 # Temporary files
 *.tmp

@@ -20,15 +20,18 @@ import os
 from datetime import datetime
 from pathlib import Path
 
+from certificate_utils import generate_self_signed_certificate
+
 # ==================== CONFIGURATION ====================
-SERVER_HOST = '127.0.0.1'
-SERVER_PORT = 5000
-CERT_FILE = 'certificates/server.crt'
-KEY_FILE = 'certificates/server.key'
-LOG_FILE = 'logs/server.log'
+SERVER_HOST = os.getenv('SERVER_HOST', '127.0.0.1')
+SERVER_PORT = int(os.getenv('SERVER_PORT', os.getenv('PORT', '5000')))
+CERT_FILE = os.getenv('CERT_FILE', 'certificates/server.crt')
+KEY_FILE = os.getenv('KEY_FILE', 'certificates/server.key')
+LOG_FILE = os.getenv('LOG_FILE', 'logs/server.log')
 MAX_CLIENTS = 10
 BUFFER_SIZE = 1024
 MESSAGE_ENCODING = 'utf-8'
+AUTO_GENERATE_CERTS = os.getenv('AUTO_GENERATE_CERTS', 'true').lower() in {'1', 'true', 'yes', 'on'}
 
 # ==================== LOGGING SETUP ====================
 def setup_logging():
@@ -37,6 +40,8 @@ def setup_logging():
     log_dir.mkdir(exist_ok=True)
     
     logger = logging.getLogger(__name__)
+    if logger.handlers:
+        return logger
     logger.setLevel(logging.DEBUG)
     
     # File handler
@@ -62,6 +67,31 @@ def setup_logging():
     return logger
 
 logger = setup_logging()
+
+
+def ensure_certificates():
+    """Create runtime certificates when they are missing or invalid."""
+    cert_path = Path(CERT_FILE)
+    key_path = Path(KEY_FILE)
+
+    try:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(str(cert_path), str(key_path))
+        return
+    except FileNotFoundError:
+        logger.warning("TLS certificate files are missing")
+    except ssl.SSLError as exc:
+        logger.warning(f"TLS certificate files are invalid: {exc}")
+
+    if not AUTO_GENERATE_CERTS:
+        raise FileNotFoundError(
+            "Certificate files are missing or invalid and AUTO_GENERATE_CERTS is disabled."
+        )
+
+    logger.info("Generating self-signed TLS certificates for this environment")
+    generate_self_signed_certificate(cert_path, key_path, common_name='localhost')
+    logger.info(f"Generated certificate: {cert_path}")
+    logger.info(f"Generated private key: {key_path}")
 
 # ==================== SECURE CHAT SERVER ====================
 class SecureChatServer:
@@ -89,7 +119,7 @@ class SecureChatServer:
             context.load_cert_chain(self.certfile, self.keyfile)
             
             # Security best practices
-            context.options |= ssl.OP_NO_TLSv1 | ssl.OP_NO_TLSv1_1
+            context.minimum_version = ssl.TLSVersion.TLSv1_2
             context.set_ciphers('ECDHE+AESGCM:ECDHE+CHACHA20:DHE+AESGCM:DHE+CHACHA20:!aNULL')
             
             logger.info("SSL/TLS context created successfully")
@@ -258,13 +288,7 @@ class SecureChatServer:
 def main():
     """Main function to start the secure chat server."""
     try:
-        # Verify certificate files exist
-        if not os.path.exists(CERT_FILE) or not os.path.exists(KEY_FILE):
-            logger.error("Certificate files not found. Please run 'generate_certificates.py' first.")
-            print("\nERROR: Certificate files missing!")
-            print("Run the certificate generation script:")
-            print("  python generate_certificates.py")
-            return
+        ensure_certificates()
         
         # Create and start server
         server = SecureChatServer(SERVER_HOST, SERVER_PORT, CERT_FILE, KEY_FILE)
